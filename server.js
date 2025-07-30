@@ -16,7 +16,13 @@ app.post('/signup',async (req,res)=>{
 app.post('/deletecreds',async (req,res)=>{
     const {username,password} = req.body;
     const responseCode = await sql.deleteCreds(username,password);
-    res.json({response:responseCode})
+    res.json({response:responseCode});
+})
+
+app.post('/login',async (req,res)=>{
+    const {username,password} = req.body;
+    const responseCode = await sql.login(username,password);
+    res.json({response:responseCode});
 })
 
 app.listen(8000,()=>{
