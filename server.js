@@ -5,6 +5,12 @@ const cors = require('cors');
 const jwtService = require('./services/jwtServices');
 const cookieParser = require('cookie-parser');
 const frontEndUrl = process.env.FRONTEND_URL;
+const ms = require('ms')//converts string interpretation to miliseconds, eg. 7d to milliseconds i.e. 604800000ms
+
+//For temporary local SSL Certificates
+const fs = require('fs');
+const https = require('https');
+
 
 app.use(cors({
     origin:frontEndUrl,
@@ -30,12 +36,20 @@ app.post('/login',async (req,res)=>{
     const responseCode = await sql.login(username,password);
     const token = jwtService.generateToken(username);//short duration token
     const refreshToken = jwtService.generateRefreshToken(username);//long duration token
-    res.json({response:responseCode,token:token,refreshToken:refreshToken});
+
+    res.cookie('refreshToken',refreshToken,{
+        httpOnly:true,
+        secure:true,//will change later upon deploying
+        sameSite:"None",
+        maxAge:ms(process.env.JWT_REFRESH_EXPIRES_IN)-1//cookie age same as jwtRefreshToken duration
+    })
+
+    res.json({response:responseCode,token:token});
 })
 
 //this route will be required to refresh the access token which expires everynow and then
 app.post('/refresh',(req,res)=>{
-    const refreshToken = req.body.refreshToken;
+    const refreshToken = req.cookies.refreshToken;
     console.log(`refresh token recieved: ${refreshToken}`)
     const decoded = jwtService.verifyRefreshToken(refreshToken);
     console.log(`Decoded refresh token: ${JSON.stringify(decoded)}`)
@@ -53,6 +67,13 @@ app.post('/protected',jwtService.verifyTokenMiddleware,(req,res)=>{
     res.json({message: `Welcome! ${req.username}`})
 })
 
-app.listen(8000,()=>{
-    console.log(`Server listening to 8000`)
+app.get('/test',(req,res)=>{
+    res.send(`<p>Server is up</p>`)
 })
+
+https.createServer({
+  key: fs.readFileSync('./localhost-key.pem'),
+  cert: fs.readFileSync('./localhost.pem')
+}, app).listen(8000, () => {
+  console.log('HTTPS Server running on https://localhost:8000/test');
+});
