@@ -3,9 +3,15 @@ const app = new express();
 const sql = require('./services/sqlServices');
 const cors = require('cors');
 const jwtService = require('./services/jwtServices');
+const cookieParser = require('cookie-parser');
+const frontEndUrl = process.env.FRONTEND_URL;
 
-app.use(cors());
+app.use(cors({
+    origin:frontEndUrl,
+    credentials:true, //allows cookies to be sent
+}));
 app.use(express.json());
+app.use(cookieParser());
 
 app.post('/signup',async (req,res)=>{
     const {username,password} = req.body;
