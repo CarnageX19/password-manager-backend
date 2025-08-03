@@ -6,11 +6,17 @@ class jwtServices{
     {
         this.jwtDuration = process.env.JWT_EXPIRES_IN;
         this.jwtKey = process.env.JWT_KEY;
+        this.jwtRefreshKey = process.env.JWT_REFRESH_KEY;
+        this.jwtRefreshDuration = process.env.JWT_REFRESH_EXPIRES_IN;
     }
 
     generateToken(username)
     {
         return jwt.sign({username:username},this.jwtKey, {expiresIn:this.jwtDuration});
+    }
+
+    generateRefreshToken(username){
+        return jwt.sign({username:username},this.jwtRefreshKey, {expiresIn:this.jwtRefreshDuration});
     }
 
     verifyToken(token)
@@ -22,6 +28,16 @@ class jwtServices{
         }
     }
 
+    verifyRefreshToken(token)
+    {
+        try{
+            return jwt.verify(token,this.jwtRefreshKey)
+        }catch{
+            return null
+        }
+    }
+
+    //for express middleware
     verifyTokenMiddleware = (req,res,next)=>{
         const authHeader = req.headers['authorization'];
         const token = authHeader.split(' ')[1];
@@ -33,9 +49,11 @@ class jwtServices{
         if(!decoded)
             return res.status(403).json({ error: 'Invalid or expired token' });
 
-        req.username = decoded;
+        console.log(`Decoded username ${decoded.username}`)
+        req.username = decoded.username;
         next()
     }
 }
 
-module.exports = jwtServices;
+const jwtService = new jwtServices();
+module.exports = jwtService;

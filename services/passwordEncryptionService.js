@@ -23,5 +23,5 @@ class Encryption {
     }
   }
 }
-
-module.exports = Encryption;
+const enc = new Encryption()
+module.exports = enc;

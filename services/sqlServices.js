@@ -1,7 +1,6 @@
 require('dotenv').config()
-const Encryption = require('./passwordEncryptionService')
+const encryptionService = require('./passwordEncryptionService')
 const {Client} = require('pg')
-const encryptionService = new Encryption()
 
 class sqlServices{
 
@@ -104,5 +103,5 @@ class sqlServices{
         }
     }
 }
-
-module.exports = sqlServices;
+const sql = new sqlServices()
+module.exports = sql;
