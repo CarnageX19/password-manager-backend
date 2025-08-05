@@ -62,7 +62,7 @@ app.post('/refresh',(req,res)=>{
 })
 
 app.post('/protected',jwtService.verifyTokenMiddleware,(req,res)=>{
-    res.json({message: `Welcome! ${req.username}`})
+    res.json({username: `${req.username}`})
 })
 
 app.post('/logout', (req, res) => {
