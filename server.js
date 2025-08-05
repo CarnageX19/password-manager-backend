@@ -65,6 +65,15 @@ app.post('/protected',jwtService.verifyTokenMiddleware,(req,res)=>{
     res.json({message: `Welcome! ${req.username}`})
 })
 
+app.post('/logout', (req, res) => {
+    res.clearCookie('refreshToken', {
+        httpOnly: true,
+        secure: true,
+        sameSite: 'None', 
+    });
+    res.status(200).json({ message: 'Logged out successfully' });
+})
+
 app.get('/test',(req,res)=>{
     res.send(`<p>Server is up</p>`)
 })
