@@ -50,9 +50,7 @@ app.post('/login',async (req,res)=>{
 //this route will be required to refresh the access token which expires everynow and then
 app.post('/refresh',(req,res)=>{
     const refreshToken = req.cookies.refreshToken;
-    console.log(`refresh token recieved: ${refreshToken}`)
     const decoded = jwtService.verifyRefreshToken(refreshToken);
-    console.log(`Decoded refresh token: ${JSON.stringify(decoded)}`)
     if(decoded)
     {
         console.log(`Generating token for ${decoded.username}`)
