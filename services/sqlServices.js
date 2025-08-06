@@ -1,6 +1,6 @@
-require('dotenv').config()
-const encryptionService = require('./passwordEncryptionService')
-const {Client} = require('pg')
+require('dotenv').config();
+const encryptionService = require('./passwordEncryptionService');
+const {Client} = require('pg');
 
 class sqlServices{
 
@@ -23,6 +23,7 @@ class sqlServices{
         console.log(this.db_url)
 
         this.usertable = 'creds';
+        this.password_table = 'mass_table';
 
         this.connection.connect().then(()=>{
             console.log('Database connection established')
@@ -35,8 +36,10 @@ class sqlServices{
     async signup(username,password)
     {
         const hashedPassword = await encryptionService.encrypt(password);
-        const insertQuery = `INSERT INTO ${this.usertable} VALUES ($1,$2)`;
-        const values = [username, hashedPassword]
+        const salt = encryptionService.getSalt()
+        console.log(`sqlServices signup salt: ${salt}`)
+        const insertQuery = `INSERT INTO ${this.usertable} VALUES ($1,$2,$3)`;
+        const values = [username, hashedPassword, salt];
         
         try {
             await this.connection.query(insertQuery,values);
@@ -102,6 +105,8 @@ class sqlServices{
             return;
         }
     }
+
+    
 }
 const sql = new sqlServices()
 module.exports = sql;
