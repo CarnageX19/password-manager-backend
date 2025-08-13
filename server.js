@@ -55,7 +55,7 @@ app.post('/refresh',(req,res)=>{
     {
         console.log(`Generating token for ${decoded.username}`)
         const token = jwtService.generateToken(decoded.username)
-        res.json({token:token})
+        res.json({token:token,username:decoded.username})
     }
     else
         res.status(403).json({message:'Login expired, please login again'})
@@ -63,6 +63,25 @@ app.post('/refresh',(req,res)=>{
 
 app.post('/protected',jwtService.verifyTokenMiddleware,(req,res)=>{
     res.json({username: `${req.username}`})
+})
+
+app.post('/addCredentials',async (req,res)=>{
+    const {username,url,web_username,password} = req.body;
+    sql.addWebsiteCredentials(username,url,web_username,password)
+})
+
+app.post('/checkMasterPassword',async(req,res)=>{
+    const username = req.body.username;
+    const responseCode= await sql.checkMasterPassword(username);
+
+    res.json({responseCode:responseCode})
+})
+
+app.post('/setMasterPin',async(req,res)=>{
+    const {username,pin} = req.body;
+    const responseCode = await sql.setMasterPin(username,pin);
+
+    res.json({responseCode:responseCode})
 })
 
 app.post('/logout', (req, res) => {

@@ -1,6 +1,7 @@
 require('dotenv').config();
 const encryptionService = require('./passwordEncryptionService');
 const {Client} = require('pg');
+const { v4: uuidv4 } = require('uuid');
 
 class sqlServices{
 
@@ -24,6 +25,7 @@ class sqlServices{
 
         this.usertable = 'creds';
         this.password_table = 'mass_table';
+        this.master_password_table='master';
 
         this.connection.connect().then(()=>{
             console.log('Database connection established')
@@ -37,7 +39,7 @@ class sqlServices{
     {
         const hashedPassword = await encryptionService.encrypt(password);
         const salt = encryptionService.getSalt()
-        console.log(`sqlServices signup salt: ${salt}`)
+
         const insertQuery = `INSERT INTO ${this.usertable} VALUES ($1,$2,$3)`;
         const values = [username, hashedPassword, salt];
         
@@ -106,6 +108,64 @@ class sqlServices{
         }
     }
 
+    async addWebsiteCredentials(username, url, web_username, pass)
+    {
+        
+        console.log('add website credentials called\n')
+        const saltQuery = `SELECT salt FROM ${this.usertable} WHERE username = ($1)`;
+        const saltvalues = [username];
+        try {
+            const response = await this.connection.query(saltQuery,saltvalues);
+            const salt = response.rows[0].salt;
+        } catch (error) {
+            console.log(`addWebsiteCredentials: Unable to fetch salt, username = ${username}, ERROR: ${error}`)
+        }
+        
+        const {encryptedPassword, iv} = encryptionService.encryptPasswordSymmetric(pass,master_pass,salt);
+
+
+        const unique_id = uuidv4();
+        const insertQuery = `INSERT INTO ${this.password_table} VALUE ($1,$2,$3,$4,$5,$6)`;
+        const values = [unique_id, username, url, web_username, encryptedPassword, iv];
+
+        try {
+            this.connection.query(insertQuery,values);
+        } catch (error) {
+            console.log(`sqlServices addWebsiteCredentials: Unable to add username password for website ${url}, ERROR: ${error}`);
+        }
+    }
+
+    async checkMasterPassword(username)
+    {
+        const selectQuery = `SELECT * FROM ${this.master_password_table} WHERE username = ($1)`;
+        const val = [username];
+
+        try {
+            const res = await this.connection.query(selectQuery,val);
+            if(res.rowCount == 0)
+                return 0
+            else
+                return 1;
+        } catch (error) {
+            console.log(`checkMasterPassword: unable to check existence of master password for username: ${username}, ERROR: ${error}`)
+            return 2;
+        }
+    }
+
+    async setMasterPin(username,pin)
+    {
+        const insertQuery = `INSERT INTO ${this.master_password_table} VALUES ($1,$2)`;
+        const values = [pin,username];
+
+        try {
+            await this.connection.query(insertQuery,values);
+        } catch (error) {
+            console.log(`setMasterPin: Unable to set Master pin for username ${username}, ERROR: ${error}`);
+            return 0;
+        }
+
+        return 1;
+    }
     
 }
 const sql = new sqlServices()
