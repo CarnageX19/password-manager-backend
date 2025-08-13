@@ -154,8 +154,9 @@ class sqlServices{
 
     async setMasterPin(username,pin)
     {
-        const insertQuery = `INSERT INTO ${this.master_password_table} VALUES ($1,$2)`;
-        const values = [pin,username];
+        const insertQuery = `INSERT INTO ${this.master_password_table}(username,master) VALUES ($1,$2)`;
+        const hashedPin = await encryptionService.encrypt(pin);
+        const values = [username,hashedPin];
 
         try {
             await this.connection.query(insertQuery,values);
