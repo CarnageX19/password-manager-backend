@@ -68,7 +68,8 @@ app.post('/protected',jwtService.verifyTokenMiddleware,async(req,res)=>{
 
 app.post('/addCredentials',async (req,res)=>{
     const {username,url,web_username,password,master_pass} = req.body;
-    sql.addWebsiteCredentials(username,url,web_username,password,master_pass)
+    const responseCode = await sql.addWebsiteCredentials(username,url,web_username,password,master_pass)
+    res.json({responseCode:responseCode})
 })
 
 app.post('/fetchCredentials',async(req,res)=>{

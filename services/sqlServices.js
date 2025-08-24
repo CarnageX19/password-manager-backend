@@ -143,9 +143,15 @@ class sqlServices{
 
     async addWebsiteCredentials(username, url, web_username, pass,master_pass)
     {
+        if(!(await this.verifyMasterPin(username,master_pass)))
+            return -1;
+
+        if(url.length == 0 && web_username.length == 0)
+            return 2;
+
         //prevent exact same entry to be entered again
         if(await this.checkDuplicateCreds(username,url,web_username))
-            return;
+            return 3;
 
         const salt = await this.getSalt(username);
         
@@ -158,13 +164,14 @@ class sqlServices{
 
         try {
             this.connection.query(insertQuery,values);
-            console.log(`row added`)
+            return 1;
         } catch (error) {
             console.log(`sqlServices addWebsiteCredentials: Unable to add username password for website ${url}, ERROR: ${error}`);
+            return 0;
         }
     }
 
-    async checkMasterPassword(username)//checks if master power exists
+    async checkMasterPassword(username)//checks if master password exists
     {
         const selectQuery = `SELECT * FROM ${this.master_password_table} WHERE username = ($1)`;
         const val = [username];
