@@ -29,7 +29,7 @@ class Encryption {
     return crypto.randomBytes(16).toString('base64');
   }
 
-  encryptPasswordSymmetric(plaintextPassword, masterPassword, salt) {
+  encryptPasswordSymmetric(plaintextPassword, masterPassword, salt) {//masterPassword and salt is used to generate the key
     const key = crypto.pbkdf2Sync(masterPassword, salt, 100000, 32, 'sha256');//generate key
     const iv = crypto.randomBytes(16);
 

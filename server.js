@@ -61,13 +61,20 @@ app.post('/refresh',(req,res)=>{
         res.status(403).json({message:'Login expired, please login again'})
 })
 
-app.post('/protected',jwtService.verifyTokenMiddleware,(req,res)=>{
-    res.json({username: `${req.username}`})
+app.post('/protected',jwtService.verifyTokenMiddleware,async(req,res)=>{
+    await sql.fetchCredentials(req.username)
+    res.json({username: `${req.username}`});
 })
 
 app.post('/addCredentials',async (req,res)=>{
-    const {username,url,web_username,password} = req.body;
-    sql.addWebsiteCredentials(username,url,web_username,password)
+    const {username,url,web_username,password,master_pass} = req.body;
+    sql.addWebsiteCredentials(username,url,web_username,password,master_pass)
+})
+
+app.post('/fetchCredentials',async(req,res)=>{
+    const username = req.body.username;
+    const creds = await sql.fetchCredentials(username);
+    res.json({creds:creds});
 })
 
 app.post('/checkMasterPassword',async(req,res)=>{
@@ -84,6 +91,31 @@ app.post('/setMasterPin',async(req,res)=>{
     res.json({responseCode:responseCode})
 })
 
+app.post('/getPassword',async(req,res)=>{
+    const {username, id, master_pass} = req.body;
+    const password = await sql.getPassword(username,id,master_pass);
+    res.json({password:password});
+});
+
+app.post('/updateCredentials',async(req,res)=>{
+    const {username,id,web_username,pass,master_pass} = req.body;
+    const response = await sql.updateCredentials(username,id,web_username,master_pass);
+
+    res.json({responseCode:response})
+})
+
+app.post('/deleteCredentials',async(req,res)=>{
+    const {username,id,url,master_pass} = req.body;
+    const response = await sql.deleteWebCreds(username,id,url,master_pass);
+    res.json({responseCode:response});
+})
+
+app.post('/updatePassword',async(req,res)=>{
+    const {username,id,url,web_username,password,master_pass} = req.body;
+    const response = await sql.updatePassword(username,id,url,web_username,password,master_pass);
+    res.json({responseCode:response})
+})
+
 app.post('/logout', (req, res) => {
     res.clearCookie('refreshToken', {
         httpOnly: true,
@@ -93,8 +125,8 @@ app.post('/logout', (req, res) => {
     res.status(200).json({ message: 'Logged out successfully' });
 })
 
-app.get('/test',(req,res)=>{
-    res.send(`<p>Server is up</p>`)
+app.get('/test',(req,res)=>{    
+    res.send(`<p>Server is up</p>`);
 })
 
 https.createServer({

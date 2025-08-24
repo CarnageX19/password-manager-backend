@@ -21,8 +21,6 @@ class sqlServices{
             }
         })
 
-        console.log(this.db_url)
-
         this.usertable = 'creds';
         this.password_table = 'mass_table';
         this.master_password_table='master';
@@ -108,34 +106,65 @@ class sqlServices{
         }
     }
 
-    async addWebsiteCredentials(username, url, web_username, pass)
+    async checkDuplicateCreds(username, url, web_username)
     {
-        
-        console.log('add website credentials called\n')
+        const duplicateCheckQuery = `SELECT * FROM ${this.password_table} WHERE 
+        username = ($1) AND url = ($2) AND web_username = ($3)`;
+        const duplicateCheckValues = [username,url,web_username];
+
+        try {
+            const resp = await this.connection.query(duplicateCheckQuery,duplicateCheckValues);
+            if(resp.rowCount != 0)
+            {
+                console.log(`Duplicate entry `)
+                return [url,web_username];
+            }
+        } catch (error) {
+            console.log(`checkDuplicateCreds: Unable to check for duplicate web creds for username ${username}, ERROR: ${error}`);
+        }
+
+        return null;
+    }
+
+    async getSalt(username)
+    {
+        let salt;
         const saltQuery = `SELECT salt FROM ${this.usertable} WHERE username = ($1)`;
         const saltvalues = [username];
         try {
             const response = await this.connection.query(saltQuery,saltvalues);
-            const salt = response.rows[0].salt;
+            salt = response.rows[0].salt;
+            return salt;
         } catch (error) {
-            console.log(`addWebsiteCredentials: Unable to fetch salt, username = ${username}, ERROR: ${error}`)
+            console.log(`addWebsiteCredentials: Unable to fetch salt, username = ${username}, ERROR: ${error}`);
+            return;
         }
+    }
+
+    async addWebsiteCredentials(username, url, web_username, pass,master_pass)
+    {
+        //prevent exact same entry to be entered again
+        if(await this.checkDuplicateCreds(username,url,web_username))
+            return;
+
+        const salt = await this.getSalt(username);
         
+        //the encryption key is generated using master_pass and salt, the iv is random
         const {encryptedPassword, iv} = encryptionService.encryptPasswordSymmetric(pass,master_pass,salt);
 
-
         const unique_id = uuidv4();
-        const insertQuery = `INSERT INTO ${this.password_table} VALUE ($1,$2,$3,$4,$5,$6)`;
+        const insertQuery = `INSERT INTO ${this.password_table} VALUES ($1,$2,$3,$4,$5,$6)`;
         const values = [unique_id, username, url, web_username, encryptedPassword, iv];
 
         try {
             this.connection.query(insertQuery,values);
+            console.log(`row added`)
         } catch (error) {
             console.log(`sqlServices addWebsiteCredentials: Unable to add username password for website ${url}, ERROR: ${error}`);
         }
     }
 
-    async checkMasterPassword(username)
+    async checkMasterPassword(username)//checks if master power exists
     {
         const selectQuery = `SELECT * FROM ${this.master_password_table} WHERE username = ($1)`;
         const val = [username];
@@ -168,6 +197,124 @@ class sqlServices{
         return 1;
     }
     
+    async verifyMasterPin(username, pin)
+    {
+        const selectQuery = `SELECT master from ${this.master_password_table} WHERE username = ($1)`;
+        const values = [username];
+
+        try {
+            const response = await this.connection.query(selectQuery,values);
+            const storedHashedPin = response.rows[0].master;
+            if(await encryptionService.compare(pin,storedHashedPin))
+                return 1;
+            else
+                return 0;
+        } catch (error) {
+            console.log(`verifyMasterPin: Error verifying master pin for user ${username}: ERROR: ${error}`);
+        }
+    }
+
+    async fetchCredentials(username)
+    {
+        const selectQuery = `SELECT id,url,web_username FROM ${this.password_table} WHERE username = ($1)`;
+        const values = [username];
+
+        try {
+            const response = await this.connection.query(selectQuery,values);
+            if(response.rowCount == 0)
+                return null;
+            return response.rows;
+        } catch (error) {
+            console.log(`fetchCredentials: Unable to fetch credentials for username: ${username}, ERROR: ${error}`);
+            return 0;
+        }
+    }
+
+    async getPassword(username,id,master_pass)
+    {
+        const selectQuery = `SELECT pass,iv from ${this.password_table} WHERE username=($1) AND id = ($2)`;
+        const values = [username,id];
+
+        if(!(await this.verifyMasterPin(username,master_pass)))
+            return null;
+
+        let storedHashedPassword, iv;
+        try {
+            const resp = await this.connection.query(selectQuery,values);
+            storedHashedPassword = resp.rows[0].pass; 
+            iv = resp.rows[0].iv;
+        } catch (error) {
+            console.log(`getPassword: Unable to fetch password for username ${username}, ERROR: ${error}`);
+            return null;
+        }
+
+        const salt = await this.getSalt(username);
+        const password = encryptionService.decryptPasswordSymmetric(storedHashedPassword,master_pass,salt,iv);
+        return password; 
+    }
+
+    async updateCredentials(username,id,web_username,master_pass)
+    {
+        const salt = await this.getSalt(username);
+
+        if(!(await this.verifyMasterPin(username,master_pass)))
+            return -1;
+
+        const updateQuery = `UPDATE ${this.password_table} 
+        SET web_username = ($1) 
+        WHERE username = ($2) AND id = ($3)`;
+
+        const values = [web_username,  username, id];
+
+        try {
+            this.connection.query(updateQuery,values);
+            return 1;
+        } catch (error) {
+            console.log(`sqlServices updateCredentials: Unable to update username password for website ${url} and username = ${username}, ERROR: ${error}`);
+            return 2;
+        }
+    }
+
+    async deleteWebCreds(username,id,url,master_pass)
+    {
+        if(!(await this.verifyMasterPin(username,master_pass)))
+            return -1;
+
+        const deleteQuery = `DELETE FROM ${this.password_table} WHERE username = ($1) AND id=($2) AND url=($3)`;
+        const values = [username,id,url];
+        
+        try {
+            const result = await this.connection.query(deleteQuery, values);
+            return result.rowCount > 0 ? 1 : 2; // return 2 if nothing deleted
+        } catch (error) {
+            console.log(`deleteWebCreds: Unable to delete web creds for user: ${username}, ERROR: ${error}`);
+            return 2;
+        }
+    }
+
+    async updatePassword(username,id,url,web_username,password,master_pass)
+    {
+        if(!(await this.verifyMasterPin(username,master_pass)))
+            return -1;
+
+        //password hash needs to generated again;
+        const salt = await this.getSalt(username);
+        const {encryptedPassword, iv} = encryptionService.encryptPasswordSymmetric(password,master_pass,salt);
+
+        const updateQuery = `UPDATE ${this.password_table} 
+        SET pass = ($1), iv = ($2) 
+        WHERE username = ($3) AND id = ($4) AND url = ($5) AND web_username = ($6)`;
+        const values = [encryptedPassword,iv,username,id,url,web_username];
+
+        try {
+            const resp = await this.connection.query(updateQuery,values);
+            return resp.rowCount > 0 ? 1 : 2; // return 2 if nothing deleted
+        } catch (error) {
+            console.log(`sqlServices updatePassword: Unable to update password for username ${username}, ERROR: ${error}`);
+            return 0;
+        }
+        
+    }
 }
 const sql = new sqlServices()
 module.exports = sql;
