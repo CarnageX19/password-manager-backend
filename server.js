@@ -13,20 +13,28 @@ const https = require('https');
 
 
 app.use(cors({
-    origin:frontEndUrl,
-    credentials:true, //allows cookies to be sent
+  origin: [/^chrome-extension:\/\//, frontEndUrl], 
+  credentials: true
 }));
+
 app.use(express.json());
 app.use(cookieParser());
 
-app.post('/signup',async (req,res)=>{
-    const {username,password} = req.body;
-    await sql.signup(username,password);
-    res.json({message:`user creds from frontend recieved for username: ${username}`});
+//this route will be required to refresh the access token which expires everynow and then(expire duration can be set in .env)
+app.post('/refresh',jwtService.generateNewTokenMiddleware,(req,res)=>{
+    const token = req.token;
+    res.json({token:token})
 })
 
-app.post('/deletecreds',async (req,res)=>{
+app.post('/signup',async (req,res)=>{
     const {username,password} = req.body;
+    await sql.signup(username.toLowerCase(),password);
+    res.json({message:`Signup Success for ${username}`});
+})
+
+app.post('/deletecreds',jwtService.generateNewTokenMiddleware,async (req,res)=>{
+    const {password} = req.body;
+    const username = req.username;
     const responseCode = await sql.deleteCreds(username,password);
     res.json({response:responseCode});
 })
@@ -47,72 +55,65 @@ app.post('/login',async (req,res)=>{
     res.json({response:responseCode,token:token});
 })
 
-//this route will be required to refresh the access token which expires everynow and then
-app.post('/refresh',(req,res)=>{
-    const refreshToken = req.cookies.refreshToken;
-    const decoded = jwtService.verifyRefreshToken(refreshToken);
-    if(decoded)
-    {
-        console.log(`Generating token for ${decoded.username}`)
-        const token = jwtService.generateToken(decoded.username)
-        res.json({token:token,username:decoded.username})
-    }
-    else
-        res.status(403).json({message:'Login expired, please login again'})
-})
-
+//returns username
 app.post('/protected',jwtService.verifyTokenMiddleware,async(req,res)=>{
-    await sql.fetchCredentials(req.username)
+    console.log(`Token verification inititated by ${req.username}`);//temporary console logging
     res.json({username: `${req.username}`});
 })
 
-app.post('/addCredentials',async (req,res)=>{
-    const {username,url,web_username,password,master_pass} = req.body;
+app.post('/addCredentials',jwtService.verifyTokenMiddleware,async (req,res)=>{
+    const {url,web_username,password,master_pass} = req.body;
+    const username = req.username;
     const responseCode = await sql.addWebsiteCredentials(username,url,web_username,password,master_pass)
     res.json({responseCode:responseCode})
 })
 
-app.post('/fetchCredentials',async(req,res)=>{
-    const username = req.body.username;
+app.post('/fetchCredentials',jwtService.verifyTokenMiddleware,async(req,res)=>{
+    const username = req.username;
     const creds = await sql.fetchCredentials(username);
     res.json({creds:creds});
 })
 
-app.post('/checkMasterPassword',async(req,res)=>{
-    const username = req.body.username;
+app.post('/checkMasterPassword',jwtService.verifyTokenMiddleware,async(req,res)=>{
+    const username = req.username;
     const responseCode= await sql.checkMasterPassword(username);
 
     res.json({responseCode:responseCode})
 })
 
-app.post('/setMasterPin',async(req,res)=>{
-    const {username,pin} = req.body;
+app.post('/setMasterPin',jwtService.verifyTokenMiddleware,async(req,res)=>{
+    const username = req.username;
+    const {pin} = req.body;
     const responseCode = await sql.setMasterPin(username,pin);
 
     res.json({responseCode:responseCode})
 })
 
-app.post('/getPassword',async(req,res)=>{
-    const {username, id, master_pass} = req.body;
+app.post('/getPassword',jwtService.verifyTokenMiddleware,async(req,res)=>{
+    const {id, master_pass} = req.body;
+    const username = req.username;
     const password = await sql.getPassword(username,id,master_pass);
     res.json({password:password});
 });
 
-app.post('/updateCredentials',async(req,res)=>{
-    const {username,id,web_username,pass,master_pass} = req.body;
+app.post('/updateCredentials',jwtService.verifyTokenMiddleware,async(req,res)=>{
+    const {id,web_username,pass,master_pass} = req.body;
+    const username = req.username;
     const response = await sql.updateCredentials(username,id,web_username,master_pass);
 
     res.json({responseCode:response})
 })
 
-app.post('/deleteCredentials',async(req,res)=>{
-    const {username,id,url,master_pass} = req.body;
+app.post('/deleteCredentials',jwtService.verifyTokenMiddleware,async(req,res)=>{
+    const {id,url,master_pass} = req.body;
+    const username = req.username;
     const response = await sql.deleteWebCreds(username,id,url,master_pass);
     res.json({responseCode:response});
 })
 
-app.post('/updatePassword',async(req,res)=>{
-    const {username,id,url,web_username,password,master_pass} = req.body;
+app.post('/updatePassword',jwtService.verifyTokenMiddleware,async(req,res)=>{
+    const {id,url,web_username,password,master_pass} = req.body;
+    const username = req.username;
     const response = await sql.updatePassword(username,id,url,web_username,password,master_pass);
     res.json({responseCode:response})
 })

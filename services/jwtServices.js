@@ -22,36 +22,95 @@ class jwtServices{
     verifyToken(token)
     {
         try{
-            return jwt.verify(token, this.jwtKey)
-        }catch{
-            return null
+            const decoded = jwt.verify(token, this.jwtKey)
+            
+            return {valid:true, decoded}
+            
+        }catch(err){
+        
+            return{valid:false, error:err.name, message:err.message }
+
         }
     }
 
     verifyRefreshToken(token)
     {
         try{
-            return jwt.verify(token,this.jwtRefreshKey)
-        }catch{
-            return null
+            const decoded = jwt.verify(token, this.jwtRefreshKey)
+            
+            return {valid:true, decoded}
+            
+        }catch(err){
+        
+            return{valid:false, error:err.name, message:err.message }
+
         }
     }
 
     //for express middleware
+    generateNewTokenMiddleware = (req,res,next)=>{
+
+        const refreshToken = req.cookies.refreshToken;
+
+        const result = this.verifyRefreshToken(refreshToken);
+
+        if(!result.valid)
+        {
+            return res.status(401).json({
+                error:'Refresh token no longer valid',
+                code:'REFRESH_TOKEN_INVALID'
+            })
+        }
+
+        const newToken = this.generateToken(result.decoded.username);
+        
+        req.token = newToken;
+        next();
+    }
+
     verifyTokenMiddleware = (req,res,next)=>{
+        
         const authHeader = req.headers['authorization'];
+
+        if(!authHeader)
+        {
+            return res.status(401).json({
+                error:'No authorization header',
+                code:'NO_AUTH'
+            })
+        }
+         
         const token = authHeader.split(' ')[1];
 
-        if (!token) 
-            return res.status(401).json({ error: 'No token provided' });
+        if(!token)
+        {
+            return res.status(401).json({
+                error:'No token provided',
+                code:'NO_TOKEN'
+            })
+        }
 
-        const decoded = this.verifyToken(token);
-        if(!decoded)
-            return res.status(403).json({ error: 'Invalid or expired token' });
+        const result = this.verifyToken(token);
 
-        console.log(`Decoded username ${decoded.username}`)
-        req.username = decoded.username;
-        next()
+        if(!result.valid)
+        {
+            if(result.error == 'TokenExpiredError')
+            {
+                return res.status(401).json({
+                    error:'Token expired',
+                    code:'TOKEN_EXPIRED'
+                })
+            }
+
+            return res.status(401).json({
+                error:'Invalid Token',
+                code:'TOKEN_INVALID'
+            })
+        }
+
+        req.username = result.decoded.username;
+
+        next()                      
     }
 }
 

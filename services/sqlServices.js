@@ -13,7 +13,8 @@ class sqlServices{
         this.db_password = process.env.POSTGRES_PASSWORD;
         this.db_user = process.env.POSTGRES_DB_USER || 'postgres';
 
-        this.db_url = `postgresql://${this.db_user}:${this.db_password}@db.${this.db_hostname}.supabase.co:${this.db_port}/${this.db_name}`;
+        this.db_url = `postgresql://${this.db_user}:${this.db_password}@${this.db_hostname}:${this.db_port}/${this.db_name}`;
+        console.log(`db_url: ${this.db_url}`);
         this.connection = new Client({
             connectionString: this.db_url,
             ssl: {
