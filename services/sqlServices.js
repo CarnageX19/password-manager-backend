@@ -14,7 +14,7 @@ class sqlServices{
         this.db_user = process.env.POSTGRES_DB_USER || 'postgres';
 
         this.db_url = `postgresql://${this.db_user}:${this.db_password}@${this.db_hostname}:${this.db_port}/${this.db_name}`;
-        console.log(`db_url: ${this.db_url}`);
+
         this.connection = new Client({
             connectionString: this.db_url,
             ssl: {
@@ -29,37 +29,58 @@ class sqlServices{
         this.connection.connect().then(()=>{
             console.log('Database connection established')
         }).catch((err)=>{
-            console.log(`Failed to connect to databse: ${err}`)
+            console.log(`Failed to connect to database: ${err}`)
         })
     }
-
+    async checkUser(username)
+    {
+        const query = `SELECT * FROM ${this.usertable} WHERE username = ($1)`;
+        const value=[username]
+        try {
+            const res = await this.connection.query(query, value)
+            const exists =  res.rowCount!==0;
+            if(exists)
+            {
+                const hashedPassword = res.rows[0].password;
+                return {exists, hashedPassword}
+            }
+            return {exists};
+        } catch (error) {
+            console.error(`sqlServices Error: Unable to check user ${username}: ${error}`)
+        }
+    }
 
     async signup(username,password)
     {
+        const {exists} = await this.checkUser(username);
+        if(exists)
+            return {recoveryKey:null, responseCode:2, message:'User Already Exists'}
+        
         const hashedPassword = await encryptionService.encrypt(password);
         const salt = encryptionService.getSalt()
+        const recoveryKey = encryptionService.getRecoveryKey()
 
-        const insertQuery = `INSERT INTO ${this.usertable} VALUES ($1,$2,$3)`;
-        const values = [username, hashedPassword, salt];
+        const insertQuery = `INSERT INTO ${this.usertable} VALUES ($1,$2,$3,$4)`;
+        const values = [username, hashedPassword, salt, recoveryKey];
         
         try {
             await this.connection.query(insertQuery,values);
+            return {recoveryKey,responseCode:1,message:'Signup Complete'};
         } catch (error) {
             console.log(`Signup: Insertion query failed: ${error}`)
+            return {recoveryKey:null, responseCode:0, message:'Database ran into errors'}
         }
     }
 
     async login(username, password)//0 for incorrect username, -1 for incorrect password, 1 for success, 2 server ran into error
     {
-        const selectQuery = `SELECT * FROM ${this.usertable} WHERE username = ($1)`
         try{
-            const result = await this.connection.query(selectQuery,[username]);
-            if(result.rows.length === 0)
+            const {exists, hashedPassword} = await this.checkUser(username);
+            if(!exists)
                 return 0//user not found
             else
             {
-                const storedHashedPassword = result.rows[0].password;
-                if(!await encryptionService.compare(password,storedHashedPassword))
+                if(!await encryptionService.compare(password,hashedPassword))
                     return -1;//incorrect password
                 else
                     return 1;
@@ -69,6 +90,42 @@ class sqlServices{
         {
             console.log(`login: unable to query usertable: ${err}`)
             return 2;
+        }
+    }
+
+    async recovery(username, recoveryKey)
+    {
+        const selectQuery = `SELECT * FROM ${this.usertable} WHERE username=($1)`;
+        const values = [username];
+        try {
+            const resp = await this.connection.query(selectQuery, values);
+            if(resp.rowCount === 0)
+                return 0;
+            else
+            {
+                const storedRecoveryKey = resp.rows[0].recovery_key;
+                if(recoveryKey == storedRecoveryKey)
+                    return 1
+                return 2;
+            }
+        } catch (error) {
+            console.error(`sqlServices recovery: ERROR: ${error}`);
+            return 3
+        }
+    }
+
+    async changePassword(username, password)
+    {
+        const hashedPassword = await encryptionService.encrypt(password);
+        const updateQuery = `UPDATE ${this.usertable} SET password = ($1) WHERE username = ($2)`;
+        const values = [hashedPassword, username];
+
+        try {
+            await this.connection.query(updateQuery, values);
+            return 1;
+        } catch (error) {
+            console.error(`sqlServices changePassword: Password Change Failed: ${error}`)
+            return 0;
         }
     }
 
@@ -164,7 +221,7 @@ class sqlServices{
         const values = [unique_id, username, url, web_username, encryptedPassword, iv];
 
         try {
-            this.connection.query(insertQuery,values);
+            await this.connection.query(insertQuery,values);
             return 1;
         } catch (error) {
             console.log(`sqlServices addWebsiteCredentials: Unable to add username password for website ${url}, ERROR: ${error}`);
@@ -275,7 +332,7 @@ class sqlServices{
         const values = [web_username,  username, id];
 
         try {
-            this.connection.query(updateQuery,values);
+            await this.connection.query(updateQuery,values);
             return 1;
         } catch (error) {
             console.log(`sqlServices updateCredentials: Unable to update username password for website ${url} and username = ${username}, ERROR: ${error}`);

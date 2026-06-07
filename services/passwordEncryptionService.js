@@ -55,6 +55,15 @@ class Encryption {
     return decrypted;
 }
 
+  getRecoveryKey()
+  {
+    const bytes=16;  
+    return crypto.randomBytes(bytes)
+        .toString('hex')
+        .match(/.{1,4}/g)
+        .join('-')
+        .toUpperCase();
+  }
 
 }
 const enc = new Encryption()

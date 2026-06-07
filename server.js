@@ -28,8 +28,8 @@ app.post('/refresh',jwtService.generateNewTokenMiddleware,(req,res)=>{
 
 app.post('/signup',async (req,res)=>{
     const {username,password} = req.body;
-    await sql.signup(username.toLowerCase(),password);
-    res.json({message:`Signup Success for ${username}`});
+    const {recoveryKey,responseCode,message} = await sql.signup(username.toLowerCase(),password);
+    res.json({recoveryKey : recoveryKey,responseCode:responseCode,message:message});
 })
 
 app.post('/deletecreds',jwtService.generateNewTokenMiddleware,async (req,res)=>{
@@ -116,6 +116,18 @@ app.post('/updatePassword',jwtService.verifyTokenMiddleware,async(req,res)=>{
     const username = req.username;
     const response = await sql.updatePassword(username,id,url,web_username,password,master_pass);
     res.json({responseCode:response})
+})
+
+app.post('/recovery',async(req,res)=>{
+    const {username, recoveryKey} = req.body;
+    const response = await sql.recovery(username, recoveryKey);
+    res.json({response});
+})
+
+app.post('/changePassword',async(req,res)=>{
+    const {username, password} = req.body;
+    const response = await sql.changePassword(username, password);
+    res.json({response});
 })
 
 app.post('/logout', (req, res) => {
