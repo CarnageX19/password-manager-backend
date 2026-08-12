@@ -6,24 +6,28 @@ const jwtService = require('./services/jwtServices');
 const cookieParser = require('cookie-parser');
 const frontEndUrl = process.env.FRONTEND_URL;
 const ms = require('ms')//converts string interpretation to miliseconds, eg. 7d to milliseconds i.e. 604800000ms
-
 //For temporary local SSL Certificates
 const fs = require('fs');
 const https = require('https');
+const log = require('./services/logger.js')
 
-
+//middlewares
 app.use(cors({
-  origin: [/^chrome-extension:\/\//, frontEndUrl], 
+  origin: [frontEndUrl], 
   credentials: true
 }));
 
 app.use(express.json());
 app.use(cookieParser());
 
+const {verifyTokenMiddleware,generateNewTokenMiddleware} = require('./middlewares/jwtTokenMiddlewares.js');
+const checkMasterKeyStateMiddleware = require('./middlewares/checkMasterKeyStateMiddleware.js');
+
 //this route will be required to refresh the access token which expires everynow and then(expire duration can be set in .env)
-app.post('/refresh',jwtService.generateNewTokenMiddleware,(req,res)=>{
+app.post('/refresh',generateNewTokenMiddleware,(req,res)=>{
     const token = req.token;
-    res.json({token:token})
+    log(`Token Refresh inititated by ${req.username}`)
+    res.json({token:token, username:req.username});
 })
 
 app.post('/signup',async (req,res)=>{
@@ -32,56 +36,71 @@ app.post('/signup',async (req,res)=>{
     res.json({recoveryKey : recoveryKey,responseCode:responseCode,message:message});
 })
 
-app.post('/deletecreds',jwtService.generateNewTokenMiddleware,async (req,res)=>{
+//this route is unused, needs to be modified to allow user account deletion
+app.post('/deleteUser',async (req,res)=>{
     const {password} = req.body;
     const username = req.username;
-    const responseCode = await sql.deleteCreds(username,password);
+    const responseCode = await sql.deleteUser(username,password);
     res.json({response:responseCode});
 })
 
 app.post('/login',async (req,res)=>{
     const {username,password} = req.body;
     const responseCode = await sql.login(username,password);
-    const token = jwtService.generateToken(username);//short duration token
-    const refreshToken = jwtService.generateRefreshToken(username);//long duration token
 
-    res.cookie('refreshToken',refreshToken,{
-        httpOnly:true,
-        secure:true,//will change later upon deploying
-        sameSite:"None",
-        maxAge:ms(process.env.JWT_REFRESH_EXPIRES_IN)-1//cookie age same as jwtRefreshToken duration
-    })
+    if(responseCode == 1)
+    {
+        const token = jwtService.generateToken(username);//short duration token
+        const refreshToken = jwtService.generateRefreshToken(username);//long duration token
 
-    res.json({response:responseCode,token:token});
+        res.cookie('refreshToken',refreshToken,{
+            httpOnly:true,
+            secure:true,//will change later upon deploying
+            sameSite:"None",
+            maxAge:ms(process.env.JWT_REFRESH_EXPIRES_IN)-1//cookie age same as jwtRefreshToken duration
+        })
+
+        res.json({response:responseCode,token:token});
+    }
+    else
+        res.json({response:responseCode,token:null});
 })
 
 //returns username
-app.post('/protected',jwtService.verifyTokenMiddleware,async(req,res)=>{
-    console.log(`Token verification inititated by ${req.username}`);//temporary console logging
+app.post('/protected',verifyTokenMiddleware,async(req,res)=>{
+    log(`Token verification inititated by ${req.username}`);//temporary console logging
     res.json({username: `${req.username}`});
 })
 
-app.post('/addCredentials',jwtService.verifyTokenMiddleware,async (req,res)=>{
+app.post('/addCredentials',verifyTokenMiddleware,checkMasterKeyStateMiddleware,async (req,res)=>{
     const {url,web_username,password,master_pass} = req.body;
     const username = req.username;
-    const responseCode = await sql.addWebsiteCredentials(username,url,web_username,password,master_pass)
-    res.json({responseCode:responseCode})
+    const {responseCode,masterKey,message} = await sql.addWebsiteCredentials(username,url,web_username,password,master_pass,req.masterKey,req.verified)
+    res.json({responseCode:responseCode,masterKey:masterKey,message:message})
 })
 
-app.post('/fetchCredentials',jwtService.verifyTokenMiddleware,async(req,res)=>{
+app.post('/fetchCredentials',verifyTokenMiddleware,async(req,res)=>{
     const username = req.username;
     const creds = await sql.fetchCredentials(username);
     res.json({creds:creds});
 })
 
-app.post('/checkMasterPassword',jwtService.verifyTokenMiddleware,async(req,res)=>{
+//this is different than /fetchCredentials, it only fetches one credential
+app.post('/getCredentials',verifyTokenMiddleware,async(req,res)=>{
+    const username = req.username;
+    const creds = await sql.getCredentials(uername,webUrl);
+    req.json({creds:creds})
+})
+
+//checks the existence of master pin
+app.post('/checkMasterPassword',verifyTokenMiddleware,async(req,res)=>{
     const username = req.username;
     const responseCode= await sql.checkMasterPassword(username);
 
     res.json({responseCode:responseCode})
 })
 
-app.post('/setMasterPin',jwtService.verifyTokenMiddleware,async(req,res)=>{
+app.post('/setMasterPin',verifyTokenMiddleware,async(req,res)=>{
     const username = req.username;
     const {pin} = req.body;
     const responseCode = await sql.setMasterPin(username,pin);
@@ -89,33 +108,32 @@ app.post('/setMasterPin',jwtService.verifyTokenMiddleware,async(req,res)=>{
     res.json({responseCode:responseCode})
 })
 
-app.post('/getPassword',jwtService.verifyTokenMiddleware,async(req,res)=>{
+app.post('/getPassword',verifyTokenMiddleware,async(req,res)=>{
     const {id, master_pass} = req.body;
     const username = req.username;
-    const password = await sql.getPassword(username,id,master_pass);
-    res.json({password:password});
+    const {responseCode,password,masterKey} = await sql.getPassword(username,id,master_pass,true);
+    res.json({responseCode:responseCode,password:password,masterKey:masterKey});
 });
 
-app.post('/updateCredentials',jwtService.verifyTokenMiddleware,async(req,res)=>{
+app.post('/updateCredentials',verifyTokenMiddleware,checkMasterKeyStateMiddleware,async(req,res)=>{
     const {id,web_username,pass,master_pass} = req.body;
     const username = req.username;
-    const response = await sql.updateCredentials(username,id,web_username,master_pass);
-
-    res.json({responseCode:response})
+    const response = await sql.updateCredentials(username,id,web_username,master_pass,req.masterKey,req.verified);
+    res.json({responseCode:responseCode,masterKey:masterKey})
 })
 
-app.post('/deleteCredentials',jwtService.verifyTokenMiddleware,async(req,res)=>{
+app.post('/deleteCredentials',verifyTokenMiddleware,checkMasterKeyStateMiddleware,async(req,res)=>{
     const {id,url,master_pass} = req.body;
     const username = req.username;
-    const response = await sql.deleteWebCreds(username,id,url,master_pass);
-    res.json({responseCode:response});
+    const response = await sql.deleteWebCreds(username,id,url,master_pass,req.masterKey,req.verified);
+    res.json({responseCode:responseCode,masterKey:masterKey})
 })
 
-app.post('/updatePassword',jwtService.verifyTokenMiddleware,async(req,res)=>{
+app.post('/updatePassword',verifyTokenMiddleware,checkMasterKeyStateMiddleware,async(req,res)=>{
     const {id,url,web_username,password,master_pass} = req.body;
     const username = req.username;
-    const response = await sql.updatePassword(username,id,url,web_username,password,master_pass);
-    res.json({responseCode:response})
+    const response = await sql.updatePassword(username,id,url,web_username,password,master_pass,req.masterKey,req.verified);
+    res.json({responseCode:responseCode,masterKey:masterKey})
 })
 
 app.post('/recovery',async(req,res)=>{
@@ -143,9 +161,14 @@ app.get('/test',(req,res)=>{
     res.send(`<p>Server is up</p>`);
 })
 
+app.get('/hello',(req,res)=>{
+    console.log('Hello Route called')
+    res.send(`Backend Says hello`)
+})
+
 https.createServer({
   key: fs.readFileSync('./localhost-key.pem'),
   cert: fs.readFileSync('./localhost.pem')
 }, app).listen(8000, () => {
-  console.log('HTTPS Server running on https://localhost:8000/test');
+  log('HTTPS Server running on https://localhost:8000/test');
 });

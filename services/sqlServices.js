@@ -2,7 +2,7 @@ require('dotenv').config();
 const encryptionService = require('./passwordEncryptionService');
 const {Client} = require('pg');
 const { v4: uuidv4 } = require('uuid');
-
+const log = require('./logger.js')
 class sqlServices{
 
     constructor()
@@ -22,14 +22,14 @@ class sqlServices{
             }
         })
 
-        this.usertable = 'creds';
-        this.password_table = 'mass_table';
-        this.master_password_table='master';
+        this.usertable = 'userlogin_details';//contains login details
+        this.password_table = 'credentials_table';//contains stored credentials in the vault 
+        this.master_password_table='master_key_table';//contains master pin details
 
         this.connection.connect().then(()=>{
-            console.log('Database connection established')
+            log('Database connection established')
         }).catch((err)=>{
-            console.log(`Failed to connect to database: ${err}`)
+            log(`Failed to connect to database: ${err}`)
         })
     }
     async checkUser(username)
@@ -44,9 +44,10 @@ class sqlServices{
                 const hashedPassword = res.rows[0].password;
                 return {exists, hashedPassword}
             }
-            return {exists};
+            return {exists,hashedPassword:null};
         } catch (error) {
             console.error(`sqlServices Error: Unable to check user ${username}: ${error}`)
+            return {exists:false,hashedPassword:null};
         }
     }
 
@@ -57,11 +58,10 @@ class sqlServices{
             return {recoveryKey:null, responseCode:2, message:'User Already Exists'}
         
         const hashedPassword = await encryptionService.encrypt(password);
-        const salt = encryptionService.getSalt()
         const recoveryKey = encryptionService.getRecoveryKey()
 
-        const insertQuery = `INSERT INTO ${this.usertable} VALUES ($1,$2,$3,$4)`;
-        const values = [username, hashedPassword, salt, recoveryKey];
+        const insertQuery = `INSERT INTO ${this.usertable} VALUES ($1,$2,$3)`;
+        const values = [username, hashedPassword, recoveryKey];
         
         try {
             await this.connection.query(insertQuery,values);
@@ -80,6 +80,8 @@ class sqlServices{
                 return 0//user not found
             else
             {
+                await this.verifyMasterPin(username,'')
+                
                 if(!await encryptionService.compare(password,hashedPassword))
                     return -1;//incorrect password
                 else
@@ -129,7 +131,7 @@ class sqlServices{
         }
     }
 
-    async deleteCreds(username,password)//0 for incorrect username, -1 for incorrect password, 1 for success, 2 server ran into error
+    async deleteUser(username,password)//0 for incorrect username, -1 for incorrect password, 1 for success, 2 server ran into error
     {
         const selectQuery = `SELECT * FROM ${this.usertable} WHERE username = ($1)`;
         
@@ -184,37 +186,59 @@ class sqlServices{
         return null;
     }
 
-    async getSalt(username)
+    async getSaltIvEncryptedMasterKey(username)
     {
-        let salt;
-        const saltQuery = `SELECT salt FROM ${this.usertable} WHERE username = ($1)`;
+        let salt,iv,master_key;
+        const saltQuery = `SELECT salt,master_key,master_key_iv FROM ${this.master_password_table} WHERE username = ($1)`;
         const saltvalues = [username];
         try {
             const response = await this.connection.query(saltQuery,saltvalues);
-            salt = response.rows[0].salt;
-            return salt;
+            const salt = response.rows[0].salt;
+            const master_key = response.rows[0].master_key;
+            const iv = response.rows[0].master_key_iv
+            return {salt,master_key,iv};
         } catch (error) {
             console.log(`addWebsiteCredentials: Unable to fetch salt, username = ${username}, ERROR: ${error}`);
-            return;
+            return {salt:null,master_key:null,iv:null};
         }
     }
 
-    async addWebsiteCredentials(username, url, web_username, pass,master_pass)
+    async getMasterKey(username,master_pin)
     {
-        if(!(await this.verifyMasterPin(username,master_pass)))
-            return -1;
+        console.log(`getMasterKey: ${username}, ${master_pin}`)
+        try {
+            const {salt,master_key,iv} = await this.getSaltIvEncryptedMasterKey(username);
+            const masterKey = encryptionService.decryptMasterKey(master_key,master_pin,salt,iv);
+            return masterKey.toString('base64');
+        } catch (error) {
+            console.error(`sqlServices getMasterKey: ERROR fetching masterkey: ${error}`);
+            return null;
+        }
+    }
+
+    async addWebsiteCredentials(username, url, web_username, pass,master_pin,key,verified=false)
+    {
+        if(!verified)
+            if(!(await this.verifyMasterPin(username,master_pin)))
+                return {responseCode:-1,masterKey:null,message:'Incorrect Master PIN'};;
 
         if(url.length == 0 && web_username.length == 0)
-            return 2;
+            return {responseCode:2,masterKey:null,message:'Url Length and Web Username is both blank'};;
+
+        if (!url.startsWith("http://") && !url.startsWith("https://"))
+            return {responseCode:3,masterKey:null,message:'Url should start with https:// or http://'};;
 
         //prevent exact same entry to be entered again
         if(await this.checkDuplicateCreds(username,url,web_username))
-            return 3;
+            return {responseCode:4,masterKey:null,message:'Duplicate Entry'};;
 
-        const salt = await this.getSalt(username);
+        const masterKey = verified ? key:await this.getMasterKey(username,master_pin);
+
+        if(masterKey==null)
+            return 0;
         
-        //the encryption key is generated using master_pass and salt, the iv is random
-        const {encryptedPassword, iv} = encryptionService.encryptPasswordSymmetric(pass,master_pass,salt);
+        //the encrypted password is generated using a random iv and the masterKey
+        const {encryptedPassword, iv} = encryptionService.encryptPasswordSymmetric(pass,masterKey);
 
         const unique_id = uuidv4();
         const insertQuery = `INSERT INTO ${this.password_table} VALUES ($1,$2,$3,$4,$5,$6)`;
@@ -222,10 +246,10 @@ class sqlServices{
 
         try {
             await this.connection.query(insertQuery,values);
-            return 1;
+            return {responseCode:1,masterKey,message:'Added!'};
         } catch (error) {
             console.log(`sqlServices addWebsiteCredentials: Unable to add username password for website ${url}, ERROR: ${error}`);
-            return 0;
+            return {responseCode:0,masterKey,message:'Server Error'};
         }
     }
 
@@ -248,9 +272,11 @@ class sqlServices{
 
     async setMasterPin(username,pin)
     {
-        const insertQuery = `INSERT INTO ${this.master_password_table}(username,master) VALUES ($1,$2)`;
         const hashedPin = await encryptionService.encrypt(pin);
-        const values = [username,hashedPin];
+        const {encryptedMasterKey,salt,iv} = encryptionService.generateEncryptedMasterKey(pin)
+
+        const insertQuery = `INSERT INTO ${this.master_password_table}(username,master_key,master_pin,salt,master_key_iv) VALUES ($1,$2,$3,$4,$5)`;
+        const values = [username,encryptedMasterKey,hashedPin,salt,iv];
 
         try {
             await this.connection.query(insertQuery,values);
@@ -264,12 +290,13 @@ class sqlServices{
     
     async verifyMasterPin(username, pin)
     {
-        const selectQuery = `SELECT master from ${this.master_password_table} WHERE username = ($1)`;
+        const selectQuery = `SELECT "master_pin" from ${this.master_password_table} WHERE username = ($1)`;
         const values = [username];
-
+        
         try {
             const response = await this.connection.query(selectQuery,values);
-            const storedHashedPin = response.rows[0].master;
+            console.log(`response`)
+            const storedHashedPin = response.rows[0].master_pin;
             if(await encryptionService.compare(pin,storedHashedPin))
                 return 1;
             else
@@ -279,8 +306,10 @@ class sqlServices{
         }
     }
 
-    async fetchCredentials(username)
+    async fetchCredentials(username)//fetches all credentials
     {
+        await this.getCredentials(username,'youtube');
+
         const selectQuery = `SELECT id,url,web_username FROM ${this.password_table} WHERE username = ($1)`;
         const values = [username];
 
@@ -295,13 +324,36 @@ class sqlServices{
         }
     }
 
-    async getPassword(username,id,master_pass)
+    async getCredentials(username,website)//fetches credentials for only one website
+    {
+        const selectQuery = `SELECT id,web_username FROM ${this.password_table} WHERE username = ($1) AND url = ($2)`;
+        const values = [username,website];
+
+        try {
+            const response = await this.connection.query(selectQuery,values);
+            
+            let creds;
+            response.rows.map(async(row,index)=>{
+                const password = await this.getPassword(username,row.id,'',false);
+                console.log(`${index+1}: username:${row.web_username} password:${password}`);
+            })
+        } catch (error) {
+            console.error(`error: ${error}`);
+        } 
+    }
+
+    //if verify is true verify master Pin otherwise dont
+    //this will be usefull when 
+    async getPassword(username,id,key,master_pin,verified=false)
     {
         const selectQuery = `SELECT pass,iv from ${this.password_table} WHERE username=($1) AND id = ($2)`;
         const values = [username,id];
 
-        if(!(await this.verifyMasterPin(username,master_pass)))
-            return null;
+        if(!verified)
+            if(!(await this.verifyMasterPin(username,master_pin)))
+                return {responseCode:-1,password:null,masterKey:null};
+
+        const masterKey = verified ? key:this.getMasterKey(username,master_pin);
 
         let storedHashedPassword, iv;
         try {
@@ -310,20 +362,21 @@ class sqlServices{
             iv = resp.rows[0].iv;
         } catch (error) {
             console.log(`getPassword: Unable to fetch password for username ${username}, ERROR: ${error}`);
-            return null;
+            return {responseCode:0,password:null,masterKey:null};
         }
 
-        const salt = await this.getSalt(username);
-        const password = encryptionService.decryptPasswordSymmetric(storedHashedPassword,master_pass,salt,iv);
-        return password; 
+        const password = encryptionService.decryptPasswordSymmetric(storedHashedPassword,masterKey,iv);
+        return {responseCode:1,password:null,masterKey:null}; 
     }
 
-    async updateCredentials(username,id,web_username,master_pass)
+    async updateCredentials(username,id,web_username,master_pin,key,verified=false)
     {
-        const salt = await this.getSalt(username);
+        if(!verified)
+            if(!(await this.verifyMasterPin(username,master_pass)))
+                return -1;
 
-        if(!(await this.verifyMasterPin(username,master_pass)))
-            return -1;
+        //this will be usefull to keep the masterKey in the persistent storage at the frontend
+        const masterKey = verified ? key:this.getMasterKey(username,master_pin);
 
         const updateQuery = `UPDATE ${this.password_table} 
         SET web_username = ($1) 
@@ -333,38 +386,46 @@ class sqlServices{
 
         try {
             await this.connection.query(updateQuery,values);
-            return 1;
+            return {responseCode:1,masterKey};
         } catch (error) {
             console.log(`sqlServices updateCredentials: Unable to update username password for website ${url} and username = ${username}, ERROR: ${error}`);
-            return 2;
+            return {responseCode:2,masterKey:null};
         }
     }
 
-    async deleteWebCreds(username,id,url,master_pass)
+    async deleteWebCreds(username,id,url,master_pin,key,verified=false)
     {
-        if(!(await this.verifyMasterPin(username,master_pass)))
-            return -1;
+        if(!verified)
+            if(!(await this.verifyMasterPin(username,master_pin)))
+                return -1;
+
+        //this will be usefull to keep the masterKey in the persistent storage at the frontend
+        const masterKey = verified ? key:this.getMasterKey(username,master_pin);
 
         const deleteQuery = `DELETE FROM ${this.password_table} WHERE username = ($1) AND id=($2) AND url=($3)`;
         const values = [username,id,url];
         
         try {
             const result = await this.connection.query(deleteQuery, values);
-            return result.rowCount > 0 ? 1 : 2; // return 2 if nothing deleted
+            if(result.rowCount > 0)
+                return {responseCode:1,masterKey};
+            else
+                return {responseCode:2,masterKey};
         } catch (error) {
             console.log(`deleteWebCreds: Unable to delete web creds for user: ${username}, ERROR: ${error}`);
-            return 2;
+            return {responseCode:2,masterKey:null};
         }
     }
 
-    async updatePassword(username,id,url,web_username,password,master_pass)
+    async updatePassword(username,id,url,web_username,password,master_pin,key,verified=false)
     {
-        if(!(await this.verifyMasterPin(username,master_pass)))
-            return -1;
+        if(!verified)
+            if(!(await this.verifyMasterPin(username,master_pin)))
+                return -1;
 
-        //password hash needs to generated again;
-        const salt = await this.getSalt(username);
-        const {encryptedPassword, iv} = encryptionService.encryptPasswordSymmetric(password,master_pass,salt);
+        const masterKey = verified ? key:this.getMasterKey(username,master_pin);
+        
+        const {encryptedPassword, iv} = encryptionService.encryptPasswordSymmetric(password,master_pin);
 
         const updateQuery = `UPDATE ${this.password_table} 
         SET pass = ($1), iv = ($2) 
@@ -373,10 +434,13 @@ class sqlServices{
 
         try {
             const resp = await this.connection.query(updateQuery,values);
-            return resp.rowCount > 0 ? 1 : 2; // return 2 if nothing deleted
+            if(result.rowCount > 0)
+                return {responseCode:1,masterKey};
+            else
+                return {responseCode:2,masterKey};
         } catch (error) {
             console.log(`sqlServices updatePassword: Unable to update password for username ${username}, ERROR: ${error}`);
-            return 0;
+            return {responseCode:2,masterKey:null};
         }
         
     }
