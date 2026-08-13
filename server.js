@@ -117,24 +117,25 @@ app.post('/getPassword',verifyTokenMiddleware,checkMasterKeyStateMiddleware,asyn
 });
 
 app.post('/updateCredentials',verifyTokenMiddleware,checkMasterKeyStateMiddleware,async(req,res)=>{
-    const {id,web_username,pass,master_pass} = req.body;
+    const {id,web_username,master_pass} = req.body;
     const username = req.username;
-    const response = await sql.updateCredentials(username,id,web_username,master_pass,req.masterKey,req.verified);
-    res.json({responseCode:responseCode,masterKey:masterKey})
+    const {masterKey,responseCode,message} = await sql.updateCredentials(username,id,web_username,master_pass,req.masterKey,req.verified);
+    res.json({responseCode:responseCode,masterKey:masterKey,message:message})
 })
 
 app.post('/deleteCredentials',verifyTokenMiddleware,checkMasterKeyStateMiddleware,async(req,res)=>{
     const {id,url,master_pass} = req.body;
     const username = req.username;
-    const response = await sql.deleteWebCreds(username,id,url,master_pass,req.masterKey,req.verified);
-    res.json({responseCode:responseCode,masterKey:masterKey})
+    const {masterKey,responseCode,message} = await sql.deleteWebCreds(username,id,url,master_pass,req.masterKey,req.verified);
+    res.json({responseCode:responseCode,masterKey:masterKey,message:message})
 })
 
 app.post('/updatePassword',verifyTokenMiddleware,checkMasterKeyStateMiddleware,async(req,res)=>{
     const {id,url,web_username,password,master_pass} = req.body;
     const username = req.username;
-    const response = await sql.updatePassword(username,id,url,web_username,password,master_pass,req.masterKey,req.verified);
-    res.json({responseCode:responseCode,masterKey:masterKey})
+    const {masterKey,responseCode,message} = await sql.updatePassword(username,id,url,web_username,password,master_pass,req.masterKey,req.verified);
+
+    res.json({responseCode:responseCode,masterKey:masterKey,message:message})
 })
 
 app.post('/recovery',async(req,res)=>{

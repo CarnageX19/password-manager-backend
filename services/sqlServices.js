@@ -306,8 +306,6 @@ class sqlServices{
 
     async fetchCredentials(username)//fetches all credentials
     {
-        await this.getCredentials(username,'youtube');
-
         const selectQuery = `SELECT id,url,web_username FROM ${this.password_table} WHERE username = ($1)`;
         const values = [username];
 
@@ -370,11 +368,11 @@ class sqlServices{
     async updateCredentials(username,id,web_username,master_pin,key,verified=false)
     {
         if(!verified)
-            if(!(await this.verifyMasterPin(username,master_pass)))
-                return -1;
+            if(!(await this.verifyMasterPin(username,master_pin)))
+                return {responseCode:-1,masterKey:null,message:'Incorrect Master PIN'};
 
         //this will be usefull to keep the masterKey in the persistent storage at the frontend
-        const masterKey = verified ? key:this.getMasterKey(username,master_pin);
+        const masterKey = verified ? key:await this.getMasterKey(username,master_pin);
 
         const updateQuery = `UPDATE ${this.password_table} 
         SET web_username = ($1) 
@@ -384,10 +382,10 @@ class sqlServices{
 
         try {
             await this.connection.query(updateQuery,values);
-            return {responseCode:1,masterKey};
+            return {responseCode:1,masterKey,message:'Updated Successfully'};
         } catch (error) {
             console.log(`sqlServices updateCredentials: Unable to update username password for website ${url} and username = ${username}, ERROR: ${error}`);
-            return {responseCode:2,masterKey:null};
+            return {responseCode:2,masterKey:null,message:'Server Ran into error'};
         }
     }
 
@@ -395,10 +393,10 @@ class sqlServices{
     {
         if(!verified)
             if(!(await this.verifyMasterPin(username,master_pin)))
-                return -1;
+                return {responseCode:-1,masterKey:null,message:"Incorrect PIN"};
 
         //this will be usefull to keep the masterKey in the persistent storage at the frontend
-        const masterKey = verified ? key:this.getMasterKey(username,master_pin);
+        const masterKey = verified ? key:await this.getMasterKey(username,master_pin);
 
         const deleteQuery = `DELETE FROM ${this.password_table} WHERE username = ($1) AND id=($2) AND url=($3)`;
         const values = [username,id,url];
@@ -406,12 +404,12 @@ class sqlServices{
         try {
             const result = await this.connection.query(deleteQuery, values);
             if(result.rowCount > 0)
-                return {responseCode:1,masterKey};
+                return {responseCode:1,masterKey,message:'Deleted Successfuly'};
             else
-                return {responseCode:2,masterKey};
+                return {responseCode:2,masterKey,message:'Database Error: Nothing is modified.'};
         } catch (error) {
             console.log(`deleteWebCreds: Unable to delete web creds for user: ${username}, ERROR: ${error}`);
-            return {responseCode:2,masterKey:null};
+            return {responseCode:2,masterKey:null,message:"Server ran into errors"};
         }
     }
 
@@ -419,11 +417,11 @@ class sqlServices{
     {
         if(!verified)
             if(!(await this.verifyMasterPin(username,master_pin)))
-                return -1;
+                return {responseCode:2,masterKey:null,message:"Incorrect PIN"};
 
-        const masterKey = verified ? key:this.getMasterKey(username,master_pin);
+        const masterKey = verified ? key:await this.getMasterKey(username,master_pin);
         
-        const {encryptedPassword, iv} = encryptionService.encryptPasswordSymmetric(password,master_pin);
+        const {encryptedPassword, iv} = encryptionService.encryptPasswordSymmetric(password,masterKey);
 
         const updateQuery = `UPDATE ${this.password_table} 
         SET pass = ($1), iv = ($2) 
@@ -431,14 +429,14 @@ class sqlServices{
         const values = [encryptedPassword,iv,username,id,url,web_username];
 
         try {
-            const resp = await this.connection.query(updateQuery,values);
+            const result = await this.connection.query(updateQuery,values);
             if(result.rowCount > 0)
-                return {responseCode:1,masterKey};
+                return {responseCode:1,masterKey, message:'Updated Successfully!'};
             else
-                return {responseCode:2,masterKey};
+                return {responseCode:2,masterKey,message:'Database Error: Nothing is modified.'};
         } catch (error) {
             console.log(`sqlServices updatePassword: Unable to update password for username ${username}, ERROR: ${error}`);
-            return {responseCode:2,masterKey:null};
+            return {responseCode:2,masterKey:null,message:"Server Ran into error"};
         }
         
     }

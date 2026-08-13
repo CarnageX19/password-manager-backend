@@ -15,9 +15,16 @@ function getCurrentFormatted(){
     return `[${formatted}]`;
 }
 
-function logger(str)
-{
-    console.log(`${getCurrentFormatted()} ${str}`);
+function logger(...args) {
+    const formatted = args.map(arg => {
+        if (arg !== null && typeof arg === "object") {
+            return JSON.stringify(arg, null, 2);
+        }
+
+        return String(arg);
+    }).join(" ");
+
+    console.log(`${getCurrentFormatted()} ${formatted}`);
 }
 
 module.exports = logger;
