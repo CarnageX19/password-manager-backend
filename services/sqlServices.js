@@ -205,7 +205,6 @@ class sqlServices{
 
     async getMasterKey(username,master_pin)
     {
-        console.log(`getMasterKey: ${username}, ${master_pin}`)
         try {
             const {salt,master_key,iv} = await this.getSaltIvEncryptedMasterKey(username);
             const masterKey = encryptionService.decryptMasterKey(master_key,master_pin,salt,iv);
@@ -295,7 +294,6 @@ class sqlServices{
         
         try {
             const response = await this.connection.query(selectQuery,values);
-            console.log(`response`)
             const storedHashedPin = response.rows[0].master_pin;
             if(await encryptionService.compare(pin,storedHashedPin))
                 return 1;
@@ -351,9 +349,9 @@ class sqlServices{
 
         if(!verified)
             if(!(await this.verifyMasterPin(username,master_pin)))
-                return {responseCode:-1,password:null,masterKey:null};
+                return {responseCode:-1,password:null,masterKey:null,message:"Incorrect PIN!"};
 
-        const masterKey = verified ? key:this.getMasterKey(username,master_pin);
+        const masterKey = verified ? key:await this.getMasterKey(username,master_pin);
 
         let storedHashedPassword, iv;
         try {
@@ -362,11 +360,11 @@ class sqlServices{
             iv = resp.rows[0].iv;
         } catch (error) {
             console.log(`getPassword: Unable to fetch password for username ${username}, ERROR: ${error}`);
-            return {responseCode:0,password:null,masterKey:null};
+            return {responseCode:0,password:null,masterKey:null,message:"Server ran into error!"};
         }
 
         const password = encryptionService.decryptPasswordSymmetric(storedHashedPassword,masterKey,iv);
-        return {responseCode:1,password:null,masterKey:null}; 
+        return {responseCode:1,password:password,masterKey:masterKey,message:"Fetched Password Successfully!"}; 
     }
 
     async updateCredentials(username,id,web_username,master_pin,key,verified=false)

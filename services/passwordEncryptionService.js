@@ -121,8 +121,9 @@ class Encryption {
 
     const encryptedPasswordBuffer = Buffer.from(encryptedPassword, "base64");
     const ivBuffer = Buffer.from(iv, "base64");
+    const masterKeyBuffer = Buffer.from(masterKey,"base64")
 
-    const decipher = crypto.createDecipheriv("aes-256-cbc",masterKey,ivBuffer);
+    const decipher = crypto.createDecipheriv("aes-256-cbc",masterKeyBuffer,ivBuffer);
 
     const decryptedPassword = Buffer.concat([decipher.update(encryptedPasswordBuffer),decipher.final()]);
 

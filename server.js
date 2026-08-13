@@ -108,11 +108,12 @@ app.post('/setMasterPin',verifyTokenMiddleware,async(req,res)=>{
     res.json({responseCode:responseCode})
 })
 
-app.post('/getPassword',verifyTokenMiddleware,async(req,res)=>{
-    const {id, master_pass} = req.body;
+app.post('/getPassword',verifyTokenMiddleware,checkMasterKeyStateMiddleware,async(req,res)=>{
+    const {id, masterPin} = req.body;
     const username = req.username;
-    const {responseCode,password,masterKey} = await sql.getPassword(username,id,master_pass,true);
-    res.json({responseCode:responseCode,password:password,masterKey:masterKey});
+    const verified = req.verified;
+    const {responseCode,password,masterKey,message} = await sql.getPassword(username,id,req.masterKey,masterPin,verified);
+    res.json({responseCode:responseCode,password:password,masterKey:masterKey,message:message});
 });
 
 app.post('/updateCredentials',verifyTokenMiddleware,checkMasterKeyStateMiddleware,async(req,res)=>{
