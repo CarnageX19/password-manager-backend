@@ -85,11 +85,31 @@ app.post('/fetchCredentials',verifyTokenMiddleware,async(req,res)=>{
     res.json({creds:creds});
 })
 
-//this is different than /fetchCredentials, it only fetches one credential
+//this is different than /fetchCredentials, it only fetches credential on one website
 app.post('/getCredentials',verifyTokenMiddleware,async(req,res)=>{
     const username = req.username;
-    const creds = await sql.getCredentials(uername,webUrl);
-    req.json({creds:creds})
+    const {website} = req.body;
+
+    const {responseCode,credentials,message} = await sql.getCredentials(username,website);
+
+    res.json({credentials:credentials,responseCode:responseCode,message:message})
+})
+
+//verifies if the entered masterpin is correct then sends masterKey if yes
+app.post('/getMasterKey',verifyTokenMiddleware,async(req,res)=>{
+    const username = req.username;
+    const {masterPin} = req.body
+    const result =  await sql.verifyMasterPin(username,masterPin);
+
+    if(result === 1)
+    {
+        const masterKey = await sql.getMasterKey(username,masterPin)
+        log(`server.js getMasterKey route: masterPin OK`)
+        log(`server.js getMasterKey route: sending masterKey: ${masterKey}`)
+        res.json({responseCode:1,masterKey:masterKey,message:'Success'})
+    }
+    else
+        res.json({responseCode:-1,masterKey:null,message:'Incorrect Master PIN'})
 })
 
 //checks the existence of master pin

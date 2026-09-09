@@ -2,7 +2,7 @@ const log = require('../services/logger.js')
 
 function checkMasterKeyStateMiddleware(req, res, next)
 {
-    const { masterKey } = req.body;
+    const { masterKey,username } = req.body;
 
     req.masterKey = masterKey;
 
@@ -10,11 +10,11 @@ function checkMasterKeyStateMiddleware(req, res, next)
     //string is empty, then masterKey is empty
     if (masterKey == null){
         req.verified = false;
-        log(`Master key is null`);
+        log(`${username} Provided no master key`)
     }
     else{
         req.verified = true;
-        log(`masterKey recived: ${masterKey}`)
+        log(`${username} Provided a master key`)
     }
 
     next();

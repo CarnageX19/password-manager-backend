@@ -80,8 +80,6 @@ class sqlServices{
                 return 0//user not found
             else
             {
-                await this.verifyMasterPin(username,'')
-                
                 if(!await encryptionService.compare(password,hashedPassword))
                     return -1;//incorrect password
                 else
@@ -301,6 +299,7 @@ class sqlServices{
                 return 0;
         } catch (error) {
             console.log(`verifyMasterPin: Error verifying master pin for user ${username}: ERROR: ${error}`);
+            return -1;
         }
     }
 
@@ -319,8 +318,8 @@ class sqlServices{
             return 0;
         }
     }
-
-    async getCredentials(username,website)//fetches credentials for only one website
+    //remove the hardcoding
+    async getCredentials(username='aritrakd19@gmail.com',website='https://youtube.com')//fetches credentials for only one website
     {
         const selectQuery = `SELECT id,web_username FROM ${this.password_table} WHERE username = ($1) AND url = ($2)`;
         const values = [username,website];
@@ -328,13 +327,21 @@ class sqlServices{
         try {
             const response = await this.connection.query(selectQuery,values);
             
-            let creds;
-            response.rows.map(async(row,index)=>{
-                const password = await this.getPassword(username,row.id,'',false);
-                console.log(`${index+1}: username:${row.web_username} password:${password}`);
-            })
+            const credentials = await Promise.all(
+                response.rows.map(async(row,index)=>{
+                    const {password,message,responseCode} = await this.getPassword(username,row.id,'','194700',false);//remove the hardcoding
+
+                    if(responseCode !=1)//something went wrong when fetching password
+                        throw new Error(message);
+
+                    return {web_username:row.web_username,password};
+                })
+            )
+
+            return {credentials:credentials,responseCode:1,message:"Success"}
         } catch (error) {
             console.error(`error: ${error}`);
+            return{credentials:null,responseCode:0, message:'Server Ran into errors.'}
         } 
     }
 
