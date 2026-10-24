@@ -319,22 +319,22 @@ class sqlServices{
         }
     }
     //remove the hardcoding
-    async getCredentials(username='aritrakd19@gmail.com',website='https://youtube.com')//fetches credentials for only one website
+    async getCredentials(username,website,master_key)//fetches credentials for only one website
     {
         const selectQuery = `SELECT id,web_username FROM ${this.password_table} WHERE username = ($1) AND url = ($2)`;
         const values = [username,website];
-
+ 
         try {
             const response = await this.connection.query(selectQuery,values);
             
             const credentials = await Promise.all(
                 response.rows.map(async(row,index)=>{
-                    const {password,message,responseCode} = await this.getPassword(username,row.id,'','194700',false);//remove the hardcoding
+                    const {password,message,responseCode} = await this.getPassword(username,row.id,master_key,'',true);//remove the hardcoding
 
                     if(responseCode !=1)//something went wrong when fetching password
                         throw new Error(message);
 
-                    return {web_username:row.web_username,password};
+                    return {id:row.id,web_username:row.web_username,password};
                 })
             )
 
@@ -368,10 +368,18 @@ class sqlServices{
             return {responseCode:0,password:null,masterKey:null,message:"Server ran into error!"};
         }
 
-        const password = encryptionService.decryptPasswordSymmetric(storedHashedPassword,masterKey,iv);
-        return {responseCode:1,password:password,masterKey:masterKey,message:"Fetched Password Successfully!"}; 
+        try {
+            
+            const password = encryptionService.decryptPasswordSymmetric(storedHashedPassword,masterKey,iv);
+            return {responseCode:1,password:password,masterKey:masterKey,message:"Fetched Password Successfully!"}; 
+        
+        } catch (error) {
+            //the decryption can fail if say incorrect masterKey was fetched
+            log(`Failed to decrypt password sent by ${username} ERROR: ${error}`)
+            return {responseCode:0,password:null,masterKey:null,message:"Password Decryption Failure!"};
+        }
     }
-
+    //this only updates web_username
     async updateCredentials(username,id,web_username,master_pin,key,verified=false)
     {
         if(!verified)
@@ -393,6 +401,25 @@ class sqlServices{
         } catch (error) {
             console.log(`sqlServices updateCredentials: Unable to update username password for website ${url} and username = ${username}, ERROR: ${error}`);
             return {responseCode:2,masterKey:null,message:'Server Ran into error'};
+        }
+    }
+    //updates both username and password
+    async updateCredentialsBE(username,id,web_username,password,masterKey)
+    {
+        const updateQuery = `UPDATE ${this.password_table} 
+        SET web_username = ($1), pass = ($2), iv = ($3)
+        WHERE id = ($4) AND username = ($5)`;
+
+        const {encryptedPassword, iv} = encryptionService.encryptPasswordSymmetric(password,masterKey);
+        const queryValues = [web_username,encryptedPassword, iv, id, username];
+
+        try {
+            await this.connection.query(updateQuery,queryValues);
+            return {responseCode:1, message:'Successfully Saved'}
+
+        } catch (error) {
+            log(`sqlServices updateCredentialsBE Error: ${error}`)
+            return {responseCode:0, message:'Server Error'};
         }
     }
 

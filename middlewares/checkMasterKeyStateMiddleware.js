@@ -2,8 +2,8 @@ const log = require('../services/logger.js')
 
 function checkMasterKeyStateMiddleware(req, res, next)
 {
-    const { masterKey,username } = req.body;
-
+    const { masterKey } = req.body;
+    const username = req.username;
     req.masterKey = masterKey;
 
     //trim() method removes whitespace from both ends of a string, if after trim

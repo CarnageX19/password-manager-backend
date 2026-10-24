@@ -86,12 +86,17 @@ app.post('/fetchCredentials',verifyTokenMiddleware,async(req,res)=>{
 })
 
 //this is different than /fetchCredentials, it only fetches credential on one website
-app.post('/getCredentials',verifyTokenMiddleware,async(req,res)=>{
+app.post('/getCredentials',verifyTokenMiddleware,checkMasterKeyStateMiddleware,async(req,res)=>{
     const username = req.username;
-    const {website} = req.body;
+    const {website,masterKey} = req.body;
 
-    const {responseCode,credentials,message} = await sql.getCredentials(username,website);
-
+    //usually when this route is called, masterKey will always be set,
+    //this serve as extra caution
+    const verified = req.verified;
+    if(!verified)
+        return res.status(401).json({error:"Unauthorized Access"})
+    
+    const {responseCode,credentials,message} = await sql.getCredentials(username,website,masterKey);
     res.json({credentials:credentials,responseCode:responseCode,message:message})
 })
 
@@ -143,6 +148,25 @@ app.post('/updateCredentials',verifyTokenMiddleware,checkMasterKeyStateMiddlewar
     res.json({responseCode:responseCode,masterKey:masterKey,message:message})
 })
 
+app.post('/updateCredentialsBE',verifyTokenMiddleware,checkMasterKeyStateMiddleware,async(req,res)=>{
+    const username = req.username;
+    const masterKey = req.masterKey;
+    
+    if(!req.verified)//despite the request being from extension, incase the masterKey is not provided --> could indicate tampering
+    {
+        res.status(401).json({
+            responseCode:'0',
+            message:'MasterKey not set'
+        })
+        return;
+    }
+
+    //this one updates both username and password
+    const {id,web_username,password} = req.body;
+    const {responseCode,message} = await sql.updateCredentialsBE(username,id,web_username,password,masterKey);
+    res.json({responseCode:responseCode,message:message});
+})
+
 app.post('/deleteCredentials',verifyTokenMiddleware,checkMasterKeyStateMiddleware,async(req,res)=>{
     const {id,url,master_pass} = req.body;
     const username = req.username;
@@ -157,6 +181,8 @@ app.post('/updatePassword',verifyTokenMiddleware,checkMasterKeyStateMiddleware,a
 
     res.json({responseCode:responseCode,masterKey:masterKey,message:message})
 })
+
+
 
 app.post('/recovery',async(req,res)=>{
     const {username, recoveryKey} = req.body;
