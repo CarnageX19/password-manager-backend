@@ -60,7 +60,7 @@ class sqlServices{
                     : `https://${url}`
             );
 
-            return parsed.hostname.toLowerCase();
+            return parsed.origin.toLowerCase();
         } catch {
             //if url is null, it will enter catch and return null
             return null;
