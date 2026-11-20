@@ -51,6 +51,22 @@ class sqlServices{
         }
     }
 
+    normalizeUrl(url)
+    {
+        try {
+            const parsed = new URL(
+                /^https?:\/\//i.test(url)
+                    ? url
+                    : `https://${url}`
+            );
+
+            return parsed.hostname.toLowerCase();
+        } catch {
+            //if url is null, it will enter catch and return null
+            return null;
+        }
+    }
+
     async signup(username,password)
     {
         const {exists} = await this.checkUser(username);
@@ -238,8 +254,10 @@ class sqlServices{
         const {encryptedPassword, iv} = encryptionService.encryptPasswordSymmetric(pass,masterKey);
 
         const unique_id = uuidv4();
+        const normalizedUrl = this.normalizeUrl(url)
+
         const insertQuery = `INSERT INTO ${this.password_table} VALUES ($1,$2,$3,$4,$5,$6)`;
-        const values = [unique_id, username, url, web_username, encryptedPassword, iv];
+        const values = [unique_id, username, normalizedUrl, web_username, encryptedPassword, iv];
 
         try {
             await this.connection.query(insertQuery,values);
@@ -319,10 +337,12 @@ class sqlServices{
         }
     }
     //remove the hardcoding
-    async getCredentials(username,website,master_key)//fetches credentials for only one website
+    //fetches credentials for only one website (browser extension route)
+    async getCredentials(username,website,master_key)
     {
         const selectQuery = `SELECT id,web_username FROM ${this.password_table} WHERE username = ($1) AND url = ($2)`;
-        const values = [username,website];
+        const normalizedWebsite = this.normalizeUrl(website);
+        const values = [username,normalizedWebsite];
  
         try {
             const response = await this.connection.query(selectQuery,values);
