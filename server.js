@@ -215,8 +215,8 @@ app.get('/hello',(req,res)=>{
 })
 
 https.createServer({
-  key: fs.readFileSync('./localhost-key.pem'),
-  cert: fs.readFileSync('./localhost.pem')
+  key: fs.readFileSync('./keys/localhost+2-key.pem'),
+  cert: fs.readFileSync('./keys/localhost+2.pem')
 }, app).listen(8000, () => {
   log('HTTPS Server running on https://localhost:8000/test');
 });
