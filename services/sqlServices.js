@@ -1,4 +1,3 @@
-require('dotenv').config();
 const encryptionService = require('./passwordEncryptionService');
 const {Client} = require('pg');
 const { v4: uuidv4 } = require('uuid');
@@ -15,12 +14,23 @@ class sqlServices{
 
         this.db_url = `postgresql://${this.db_user}:${this.db_password}@${this.db_hostname}:${this.db_port}/${this.db_name}`;
 
+        /*
         this.connection = new Client({
             connectionString: this.db_url,
             ssl: {
                 rejectUnauthorized: false
             }
         })
+        */
+
+        this.connection = new Client({
+            host: this.db_hostname,
+            port: Number(this.db_port),
+            database: this.db_name,
+            user: this.db_user,
+            password: this.db_password,
+            ssl: false
+        });
 
         this.usertable = 'userlogin_details';//contains login details
         this.password_table = 'credentials_table';//contains stored credentials in the vault 

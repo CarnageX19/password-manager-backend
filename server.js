@@ -1,19 +1,23 @@
+require('dotenv').config();
 const express = require('express');
 const app = new express();
 const sql = require('./services/sqlServices');
 const cors = require('cors');
 const jwtService = require('./services/jwtServices');
 const cookieParser = require('cookie-parser');
-const frontEndUrl = process.env.FRONTEND_URL;
+const frontEndUrl = process.env.FRONTEND_URL.split(",");;
 const ms = require('ms')//converts string interpretation to miliseconds, eg. 7d to milliseconds i.e. 604800000ms
-//For temporary local SSL Certificates
+//For local SSL Certificates
 const fs = require('fs');
 const https = require('https');
+const path = require("path");
 const log = require('./services/logger.js')
 
+const PORT = Number(process.env.PORT || 8000);
+const HOST = process.env.HOST || "0.0.0.0";
 //middlewares
 app.use(cors({
-  origin: [frontEndUrl], 
+  origin: frontEndUrl, 
   credentials: true
 }));
 
@@ -110,7 +114,7 @@ app.post('/getMasterKey',verifyTokenMiddleware,async(req,res)=>{
     {
         const masterKey = await sql.getMasterKey(username,masterPin)
         log(`server.js getMasterKey route: masterPin OK`)
-        log(`server.js getMasterKey route: sending masterKey: ${masterKey}`)
+        log(`server.js getMasterKey route: sending masterKey`)
         res.json({responseCode:1,masterKey:masterKey,message:'Success'})
     }
     else
@@ -215,8 +219,8 @@ app.get('/hello',(req,res)=>{
 })
 
 https.createServer({
-  key: fs.readFileSync('./keys/localhost+2-key.pem'),
-  cert: fs.readFileSync('./keys/localhost+2.pem')
-}, app).listen(8000, () => {
-  log('HTTPS Server running on https://localhost:8000/test');
+    key: fs.readFileSync(path.join(__dirname, "keys", "localhost+2-key.pem")),
+    cert: fs.readFileSync(path.join(__dirname, "keys", "localhost+2.pem"))
+}, app).listen(PORT, HOST, () => {
+    console.log("HTTPS server listening on port 8000");
 });
