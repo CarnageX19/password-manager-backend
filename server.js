@@ -15,6 +15,7 @@ const log = require('./services/logger.js')
 
 const PORT = Number(process.env.PORT || 8000);
 const HOST = process.env.HOST || "0.0.0.0";
+const frontendDist = path.join(__dirname, "./frontend/dist");// directory of compiled build of react frontend
 //middlewares
 app.use(cors({
   origin: frontEndUrl, 
@@ -23,6 +24,8 @@ app.use(cors({
 
 app.use(express.json());
 app.use(cookieParser());
+
+app.use(express.static(frontendDist));
 
 const {verifyTokenMiddleware,generateNewTokenMiddleware} = require('./middlewares/jwtTokenMiddlewares.js');
 const checkMasterKeyStateMiddleware = require('./middlewares/checkMasterKeyStateMiddleware.js');
@@ -109,7 +112,6 @@ app.post('/getMasterKey',verifyTokenMiddleware,async(req,res)=>{
     const username = req.username;
     const {masterPin} = req.body
     const result =  await sql.verifyMasterPin(username,masterPin);
-
     if(result === 1)
     {
         const masterKey = await sql.getMasterKey(username,masterPin)
@@ -186,8 +188,6 @@ app.post('/updatePassword',verifyTokenMiddleware,checkMasterKeyStateMiddleware,a
     res.json({responseCode:responseCode,masterKey:masterKey,message:message})
 })
 
-
-
 app.post('/recovery',async(req,res)=>{
     const {username, recoveryKey} = req.body;
     const response = await sql.recovery(username, recoveryKey);
@@ -217,6 +217,15 @@ app.get('/hello',(req,res)=>{
     console.log('Hello Route called')
     res.send(`Backend Says hello`)
 })
+
+//navigation is handled by react router, if browser tries to open a route directly
+//it will be served index.html instead
+app.use((req, res, next) => {
+    if (req.method !== "GET" ||!req.headers.accept?.includes("text/html")) 
+        return next();
+
+    res.sendFile(path.join(frontendDist, "index.html"));
+});
 
 https.createServer({
     key: fs.readFileSync(path.join(__dirname, "keys", "localhost+2-key.pem")),

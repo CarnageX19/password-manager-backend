@@ -2,3 +2,6 @@
 
 #SSL Certificates
 keys/
+
+#production
+frontend/
