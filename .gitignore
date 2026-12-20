@@ -5,3 +5,6 @@ keys/
 
 #production
 frontend/
+
+#Dependencies
+node_modules/
