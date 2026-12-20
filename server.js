@@ -15,7 +15,7 @@ const log = require('./services/logger.js')
 
 const PORT = Number(process.env.PORT || 8000);
 const HOST = process.env.HOST || "0.0.0.0";
-const frontendDist = path.join(__dirname, "./frontend/dist");// directory of compiled build of react frontend
+const frontendDist = path.join(__dirname, "../frontend/dist");// directory of compiled build of react frontend
 //middlewares
 app.use(cors({
   origin: frontEndUrl, 
