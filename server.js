@@ -213,11 +213,6 @@ app.get('/test',(req,res)=>{
     res.send(`<p>Server is up</p>`);
 })
 
-app.get('/hello',(req,res)=>{
-    console.log('Hello Route called')
-    res.send(`Backend Says hello`)
-})
-
 //navigation is handled by react router, if browser tries to open a route directly
 //it will be served index.html instead
 app.use((req, res, next) => {
@@ -231,5 +226,5 @@ https.createServer({
     key: fs.readFileSync(path.join(__dirname, "keys", "localhost+2-key.pem")),
     cert: fs.readFileSync(path.join(__dirname, "keys", "localhost+2.pem"))
 }, app).listen(PORT, HOST, () => {
-    console.log("HTTPS server listening on port 8000");
+    log("HTTPS server listening on port 8000");
 });
