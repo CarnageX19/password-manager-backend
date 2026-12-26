@@ -11,7 +11,7 @@ const ms = require('ms')//converts string interpretation to miliseconds, eg. 7d 
 const fs = require('fs');
 const https = require('https');
 const path = require("path");
-const log = require('./services/logger.js')
+const {log,logError} = require('./services/logger.js')
 
 const PORT = Number(process.env.PORT || 8000);
 const HOST = process.env.HOST || "0.0.0.0";

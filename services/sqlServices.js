@@ -1,7 +1,7 @@
 const encryptionService = require('./passwordEncryptionService');
 const {Client} = require('pg');
 const { v4: uuidv4 } = require('uuid');
-const log = require('./logger.js')
+const {log,logError} = require('./logger.js')
 class sqlServices{
 
     constructor()
