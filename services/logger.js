@@ -15,7 +15,7 @@ function getCurrentFormatted(){
     return `[${formatted}]`;
 }
 
-function logger(...args) {
+function log(error=false,...args) {
     const formatted = args.map(arg => {
         if (arg !== null && typeof arg === "object") {
             return JSON.stringify(arg, null, 2);
@@ -24,7 +24,14 @@ function logger(...args) {
         return String(arg);
     }).join(" ");
 
-    console.log(`${getCurrentFormatted()} ${formatted}`);
+    if(!error)
+        console.log(`${getCurrentFormatted()} ${formatted}`);
+    console.error(`${getCurrentFormatted()} ${formatted}`);
 }
 
-module.exports = logger;
+function logError(args)
+{
+    return log(true,args);
+}
+
+module.exports = {log, logError};
