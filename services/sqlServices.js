@@ -93,7 +93,7 @@ class sqlServices{
             await this.connection.query(insertQuery,values);
             return {recoveryKey,responseCode:1,message:'Signup Complete'};
         } catch (error) {
-            console.log(`Signup: Insertion query failed: ${error}`)
+            log(`Signup: Insertion query failed: ${error}`)
             return {recoveryKey:null, responseCode:0, message:'Database ran into errors'}
         }
     }
@@ -114,7 +114,7 @@ class sqlServices{
             
         }catch(err)
         {
-            console.log(`login: unable to query usertable: ${err}`)
+            log(`login: unable to query usertable: ${err}`)
             return 2;
         }
     }
@@ -163,7 +163,7 @@ class sqlServices{
             const result = await this.connection.query(selectQuery,[username]);
             if(result.rows.length === 0)
             {
-                console.log(`No user with the name ${username} found`)
+                log(`No user with the name ${username} found`)
                 return 0;
             }
             else
@@ -175,17 +175,17 @@ class sqlServices{
                     const deleteQuery = `DELETE FROM ${this.usertable} WHERE username = ($1)`;
                     try {
                         await this.connection.query(deleteQuery,[username]);
-                        console.log(`Server attempted to delete username: ${username}`)
+                        log(`Server attempted to delete username: ${username}`)
                         return 1;
                     } catch (error) {
-                        console.log(`deleteCreds: Delete query failed: error`);
+                        log(`deleteCreds: Delete query failed: error`);
                         return 2;
                     }
                 }
                     
             }
         } catch (error) {
-            console.log(`deleteCreds: Failed to fetch username: ${error}`)
+            log(`deleteCreds: Failed to fetch username: ${error}`)
             return;
         }
     }
@@ -200,11 +200,11 @@ class sqlServices{
             const resp = await this.connection.query(duplicateCheckQuery,duplicateCheckValues);
             if(resp.rowCount != 0)
             {
-                console.log(`Duplicate entry `)
+                log(`Duplicate entry, entry exists for ${url} for username/email: ${web_username} requested by ${username}`)
                 return [url,web_username];
             }
         } catch (error) {
-            console.log(`checkDuplicateCreds: Unable to check for duplicate web creds for username ${username}, ERROR: ${error}`);
+            log(`checkDuplicateCreds: Unable to check for duplicate web creds for username ${username}, ERROR: ${error}`);
         }
 
         return null;
@@ -222,7 +222,7 @@ class sqlServices{
             const iv = response.rows[0].master_key_iv
             return {salt,master_key,iv};
         } catch (error) {
-            console.log(`addWebsiteCredentials: Unable to fetch salt, username = ${username}, ERROR: ${error}`);
+            log(`addWebsiteCredentials: Unable to fetch salt, username = ${username}, ERROR: ${error}`);
             return {salt:null,master_key:null,iv:null};
         }
     }
@@ -273,7 +273,7 @@ class sqlServices{
             await this.connection.query(insertQuery,values);
             return {responseCode:1,masterKey,message:'Added!'};
         } catch (error) {
-            console.log(`sqlServices addWebsiteCredentials: Unable to add username password for website ${url}, ERROR: ${error}`);
+            log(`sqlServices addWebsiteCredentials: Unable to add username password for website ${url}, ERROR: ${error}`);
             return {responseCode:0,masterKey,message:'Server Error'};
         }
     }
@@ -290,7 +290,7 @@ class sqlServices{
             else
                 return 1;
         } catch (error) {
-            console.log(`checkMasterPassword: unable to check existence of master password for username: ${username}, ERROR: ${error}`)
+            log(`checkMasterPassword: unable to check existence of master password for username: ${username}, ERROR: ${error}`)
             return 2;
         }
     }
@@ -306,7 +306,7 @@ class sqlServices{
         try {
             await this.connection.query(insertQuery,values);
         } catch (error) {
-            console.log(`setMasterPin: Unable to set Master pin for username ${username}, ERROR: ${error}`);
+            log(`setMasterPin: Unable to set Master pin for username ${username}, ERROR: ${error}`);
             return 0;
         }
 
@@ -326,7 +326,7 @@ class sqlServices{
             else
                 return 0;
         } catch (error) {
-            console.log(`verifyMasterPin: Error verifying master pin for user ${username}: ERROR: ${error}`);
+            log(`verifyMasterPin: Error verifying master pin for user ${username}: ERROR: ${error}`);
             return -1;
         }
     }
@@ -342,7 +342,7 @@ class sqlServices{
                 return null;
             return response.rows;
         } catch (error) {
-            console.log(`fetchCredentials: Unable to fetch credentials for username: ${username}, ERROR: ${error}`);
+            log(`fetchCredentials: Unable to fetch credentials for username: ${username}, ERROR: ${error}`);
             return 0;
         }
     }
@@ -394,7 +394,7 @@ class sqlServices{
             storedHashedPassword = resp.rows[0].pass; 
             iv = resp.rows[0].iv;
         } catch (error) {
-            console.log(`getPassword: Unable to fetch password for username ${username}, ERROR: ${error}`);
+            log(`getPassword: Unable to fetch password for username ${username}, ERROR: ${error}`);
             return {responseCode:0,password:null,masterKey:null,message:"Server ran into error!"};
         }
 
@@ -429,7 +429,7 @@ class sqlServices{
             await this.connection.query(updateQuery,values);
             return {responseCode:1,masterKey,message:'Updated Successfully'};
         } catch (error) {
-            console.log(`sqlServices updateCredentials: Unable to update username password for website ${url} and username = ${username}, ERROR: ${error}`);
+            log(`sqlServices updateCredentials: Unable to update username password for website ${url} and username = ${username}, ERROR: ${error}`);
             return {responseCode:2,masterKey:null,message:'Server Ran into error'};
         }
     }
@@ -472,7 +472,7 @@ class sqlServices{
             else
                 return {responseCode:2,masterKey,message:'Database Error: Nothing is modified.'};
         } catch (error) {
-            console.log(`deleteWebCreds: Unable to delete web creds for user: ${username}, ERROR: ${error}`);
+            log(`deleteWebCreds: Unable to delete web creds for user: ${username}, ERROR: ${error}`);
             return {responseCode:2,masterKey:null,message:"Server ran into errors"};
         }
     }
@@ -499,7 +499,7 @@ class sqlServices{
             else
                 return {responseCode:2,masterKey,message:'Database Error: Nothing is modified.'};
         } catch (error) {
-            console.log(`sqlServices updatePassword: Unable to update password for username ${username}, ERROR: ${error}`);
+            log(`sqlServices updatePassword: Unable to update password for username ${username}, ERROR: ${error}`);
             return {responseCode:2,masterKey:null,message:"Server Ran into error"};
         }
         
