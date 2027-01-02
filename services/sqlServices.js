@@ -212,7 +212,6 @@ class sqlServices{
 
     async getSaltIvEncryptedMasterKey(username)
     {
-        let salt,iv,master_key;
         const saltQuery = `SELECT salt,master_key,master_key_iv FROM ${this.master_password_table} WHERE username = ($1)`;
         const saltvalues = [username];
         try {
@@ -346,7 +345,7 @@ class sqlServices{
             return 0;
         }
     }
-    //remove the hardcoding
+
     //fetches credentials for only one website (browser extension route)
     async getCredentials(username,website,master_key)
     {

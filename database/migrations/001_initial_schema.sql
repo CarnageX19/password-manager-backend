@@ -43,5 +43,6 @@ CREATE TABLE IF NOT EXISTS public.credentials_table (
     CONSTRAINT mass_table_username_fkey
         FOREIGN KEY (username)
         REFERENCES public.userlogin_details (username)
+        ON UPDATE CASCADE
         ON DELETE CASCADE
 );
